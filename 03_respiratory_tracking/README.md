@@ -19,7 +19,7 @@ Jalankan lokal: `python -m http.server` di folder ini, lalu buka `http://localho
 Tujuan pipeline ini adalah mengubah gerak naik-turun bahu jadi laju napas. Satu napas itu satu gelombang di posisi vertikal bahu y(t). Masalahnya sinyal ini kecil dan campur aduk dengan gerakan badan, tremor, dan noise kamera. Jadi pipeline dibagi menjadi empat tahap: melacak bahu, membentuk sinyal, membersihkan sinyal, lalu menghitung laju napas.
 
 **1. Melacak bahu.** Titik yang dilacak adalah bahu, bukan dada, karena bahu kelihatan jelas di webcam laptop, kontras dengan latar, dan naik waktu tarik napas. Ada dua cara yang dibandingkan:
-- **Metode A (klasik):** frame dikecilkan ke lebar 320 px dan diubah ke grayscale biar cepat. Lalu dipakai CLAHE untuk menaikkan kontras tekstur baju dan dan blur 5×5 untuk meredam noise kamera, supaya titik fitur lebih stabil. Di dalam ROI bahu diambil maksimal 80 titik fitur (Shi-Tomasi) yang dilacak dengan optical flow Lucas-Kanade. ROI diisi otomatis dari kotak wajah (digeser ke bawah dagu), dan bisa dikoreksi manual dengan drag mouse.
+- **Metode A (klasik):** frame dikecilkan ke lebar 320 px dan diubah ke grayscale biar cepat. Lalu dipakai CLAHE untuk menaikkan kontras tekstur baju dan blur 5×5 untuk meredam noise kamera, supaya titik fitur lebih stabil. Di dalam ROI bahu diambil maksimal 80 titik fitur (Shi-Tomasi) yang dilacak dengan optical flow Lucas-Kanade. ROI diisi otomatis dari kotak wajah (digeser ke bawah dagu), dan bisa dikoreksi manual dengan drag mouse.
 - **Metode B (pose):** MediaPipe Pose Landmarker memberi titik bahu kiri (11) dan kanan (12). Posisi vertikal keduanya dirata-rata.
 
 **2. Membentuk sinyal y(t).**
