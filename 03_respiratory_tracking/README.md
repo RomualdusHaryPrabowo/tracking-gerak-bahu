@@ -60,23 +60,40 @@ Pengujian dengan data sintetis (`tests/dsp.test.js`: napas + drift + tremor 1.2 
 
 Uji juga dilakukan di Chrome dengan video webcam sintetis (tekstur bergeser sinusoidal 15 napas/menit): Metode A membaca **15.0 BPM**.
 
-_TODO: tambahkan 2 gambar dari tombol "Simpan grafik (PNG)" di folder `img/` (preprocessing ON dan OFF, sinyal webcam asli) lalu sematkan:_
-`![tanpa preprocessing](img/grafik_mentah.png)` `![dengan preprocessing](img/grafik_pre.png)`
+Grafik dari webcam asli (hijau = sinyal yang dipakai untuk menghitung, titik kuning = napas terdeteksi):
 
-## Self-test (diisi dari percobaan sendiri)
-Hitung napas manual 1 menit sambil aplikasi berjalan; bandingkan dengan BPM di layar pada menit yang sama.
+| Metode A, preprocessing OFF | Metode A, preprocessing ON |
+|---|---|
+| ![A mentah](img/grafik_metodeA_mentah.png) | ![A preprocessing](img/grafik_metodeA_pre.png) |
 
-| # | Kecepatan napas | Metode | Hitung manual | BPM aplikasi | Error |
+| Metode B, preprocessing OFF |
+|---|
+| ![B mentah](img/grafik_metodeB_mentah.png) |
+
+Pada Metode B tanpa preprocessing, sinyal bergerigi (jitter landmark) dan muncul puncak ganda yang berdekatan (dua titik kuning di awal grafik). Pada Metode A dengan preprocessing, gelombang halus dan satu puncak per napas.
+
+## Self-test
+Hitung napas manual selama 60 detik, dilakukan bersamaan dengan fitur **Tes 60 detik** di aplikasi (beep awal dan akhir). BPM aplikasi diambil dari median interval puncak pada data 60 detik itu.
+
+| # | Metode | Preprocessing | Hitung manual (napas/60 s) | BPM aplikasi | Error |
 |---|---|---|---|---|---|
-| 1 | Lambat | A | _…_ | _…_ | _…_ |
-| 2 | Lambat | B | _…_ | _…_ | _…_ |
-| 3 | Normal | A | _…_ | _…_ | _…_ |
-| 4 | Normal | B | _…_ | _…_ | _…_ |
-| 5 | Cepat | A | _…_ | _…_ | _…_ |
-| 6 | Cepat | B | _…_ | _…_ | _…_ |
+| 1 | A | ON | 10 | 10.3 | 0.3 |
+| 2 | A | ON | 16 | 11.9 | 4.1 |
+| 3 | A | ON | 23 | 16.2 | 6.8 |
+| 4 | B | ON | 13 | 12.8 | 0.2 |
+| 5 | B | ON | 13 | 12.8 | 0.2 |
+| 6 | B | ON | 11 | 20.0 | 9.0 |
+| 7 | B | ON | 16 | 15.8 | 0.2 |
+| 8 | B | OFF | 17 | 16.0 | 1.0 |
+
+Ringkasan (preprocessing ON): rata-rata error Metode A = **3.7** napas/menit (3 tes); Metode B = **2.4** (4 tes), median **0.2**. Tanpa tes #6, rata-rata error Metode B = 0.2.
 
 ## Kesimpulan
-_TODO setelah self-test: metode terbaik, kenapa, dan efek preprocessing pada data webcam asli._
+- **Metode terbaik: B (MediaPipe Pose)** pada pengujian ini. Tiga dari empat tes berada dalam 0.2 napas/menit dari hitungan manual, dan akurasinya tidak turun saat napas lebih cepat (16 napas: 15.8). Penyebabnya, menurut dugaan saya: landmark bahu langsung memberi posisi bahu, dan dinormalisasi lebar bahu.
+- **Metode A akurat pada napas lambat** (10 → 10.3), tetapi **mengecil terlalu rendah saat napas makin cepat** (16 → 11.9, 23 → 16.2). Dugaan saya: gerakan bahu pada napas cepat lebih kecil/dangkal sehingga optical flow dan filter menghasilkan puncak yang terlewat. Ini belum saya verifikasi lebih jauh.
+- **Metode B punya satu kegagalan besar** (tes #6: manual 11, aplikasi 20.0). Penyebab pastinya belum saya selidiki. Kemungkinan jitter landmark atau gerakan badan yang terhitung sebagai napas. Jadi B lebih akurat rata-rata tetapi tidak sepenuhnya stabil.
+- **Efek preprocessing:** pada sintetis sangat jelas (tabel di atas: tanpa preprocessing error sampai 28 napas/menit, dengan preprocessing hampir 0). Pada webcam asli, satu tes OFF (Metode B) hanya selisih kecil (error 1.0 vs 0.2 pada tes ON dengan kecepatan hampir sama), jadi bukti dari data asli **lemah**. Bukti visualnya terlihat di grafik: tanpa preprocessing sinyal B bergerigi dengan puncak ganda, dengan preprocessing sinyal A halus. Saya belum menguji OFF untuk Metode A di banyak kecepatan.
+- Pengujian hanya dilakukan satu orang, satu sesi, satu kamera, sehingga kesimpulan bersifat indikatif.
 
 ## Keterbatasan
 - Gerakan badan besar (menunduk, bicara, menoleh) mengacaukan sinyal; band-pass tidak bisa membedakannya dari napas yang lambat.
