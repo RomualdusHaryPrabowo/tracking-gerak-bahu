@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Respiratory Tracking dari Gerak Bahu</title>
+<style>
+  :root { --bg:#0f1720; --card:#17222e; --line:#2a3a4b; --txt:#e6edf3; --mut:#8fa3b5; --acc:#2dd4bf; --warn:#fbbf24; --bad:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:19px; }
+  header p { margin:2px 0 0; color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap:16px; padding:16px 20px; max-width:1200px; margin:0 auto; }
+  @media (max-width: 880px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  .card h2 { margin:0 0 8px; font-size:14px; color:var(--mut); font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+  .stage { position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio:4/3; }
+  .stage canvas { width:100%; height:100%; display:block; }
+  .stage .ph { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; text-align:center; padding:20px; color:var(--mut); }
+  button, .seg label { font:inherit; }
+  button { background:var(--acc); color:#04201c; border:0; border-radius:8px; padding:9px 14px; font-weight:600; cursor:pointer; }
+  button.sec { background:transparent; color:var(--txt); border:1px solid var(--line); font-weight:500; }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .seg input { display:none; }
+  .seg label { padding:8px 12px; cursor:pointer; color:var(--mut); }
+  .seg input:checked + label { background:var(--acc); color:#04201c; font-weight:600; }
+  .bpm { text-align:center; padding:8px 0 2px; }
+  .bpm .val { font-size:64px; font-weight:700; line-height:1; color:var(--acc); font-variant-numeric:tabular-nums; }
+  .bpm .unit { color:var(--mut); font-size:14px; }
+  #status { text-align:center; color:var(--warn); min-height:22px; font-size:14px; }
+  .cmp { display:flex; justify-content:space-between; color:var(--mut); font-size:13px; margin-top:6px; }
+  #graph { width:100%; height:200px; background:#0b121a; border-radius:8px; display:block; }
+  .chk { display:flex; gap:6px; align-items:center; color:var(--mut); font-size:13px; }
+  ul.tips { margin:0; padding-left:18px; color:var(--mut); font-size:13.5px; }
+  ul.tips li { margin:3px 0; }
+  .note { color:var(--mut); font-size:12.5px; margin-top:8px; }
+  .legend span { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Respiratory Tracking dari Gerak Bahu</h1>
+  <p>Webcam live → lacak bahu → sinyal napas y(t) → preprocessing → napas per menit (BPM). Semua diproses di browser; video tidak dikirim/disimpan.</p>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <h2>Kamera</h2>
+      <div class="stage">
+        <canvas id="view" width="640" height="480"></canvas>
+        <div class="ph" id="ph">Klik <b>&nbsp;Mulai Kamera&nbsp;</b> lalu izinkan akses webcam.</div>
+      </div>
+      <div class="row">
+        <button id="btnStart">Mulai Kamera</button>
+        <div class="seg" role="radiogroup" aria-label="Metode tracking">
+          <input type="radio" name="method" id="mA" value="A" checked><label for="mA">Metode A: Optical Flow (klasik)</label>
+          <input type="radio" name="method" id="mB" value="B"><label for="mB">Metode B: MediaPipe Pose</label>
+        </div>
+      </div>
+      <div class="row" id="rowA">
+        <button class="sec" id="btnAuto">ROI otomatis dari wajah</button>
+        <button class="sec" id="btnReset">Reset sinyal</button>
+        <span class="note" style="margin:0">Metode A: seret mouse di video untuk memilih ROI bahu secara manual.</span>
+      </div>
+      <div id="loadStatus" class="note">Memuat pustaka…</div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Petunjuk</h2>
+      <ul class="tips">
+        <li>Duduk tegak menghadap kamera, jarak sekitar 50–80 cm.</li>
+        <li><b>Kedua bahu harus terlihat</b> di frame, pakai baju yang kontras dengan latar, cahaya cukup.</li>
+        <li>Tenang dan jangan banyak bergerak; bernapas biasa. Butuh ±15 detik data sebelum angka muncul.</li>
+        <li>Metode A: pastikan kotak hijau (ROI) menutupi garis bahu dan titik-titik hijau terlihat. Geser manual jika meleset.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section>
+    <div class="card">
+      <h2>Laju napas</h2>
+      <div class="bpm"><span class="val" id="bpm">--</span><div class="unit">napas / menit</div></div>
+      <div id="status">Tekan “Mulai Kamera”.</div>
+      <div class="cmp"><span>Tanpa preprocessing: <b id="bpmRaw">--</b></span><span>Puncak terdeteksi: <b id="nPk">--</b></span><span>FPS: <b id="fps">--</b></span></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h2>Sinyal napas (30 detik terakhir)</h2>
+      <canvas id="graph" width="560" height="200"></canvas>
+      <div class="note legend"><span style="background:#2dd4bf"></span>sinyal hasil preprocessing &nbsp; <span style="background:#64748b"></span>sinyal mentah (nol-mean) &nbsp; <span style="background:#fbbf24"></span>puncak = 1 napas</div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optPre" checked> Preprocessing sinyal (detrend + band-pass 0.1–0.7 Hz + smoothing)</label>
+      </div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optClahe" checked> Metode A: CLAHE + blur sebelum tracking</label>
+        <label class="chk"><input type="checkbox" id="optRaw" checked> Tampilkan sinyal mentah</label>
+      </div>
+      <div class="row">
+        <button class="sec" id="btnCsv" disabled>Unduh data (CSV)</button>
+        <button class="sec" id="btnPng" disabled>Simpan grafik (PNG)</button>
+      </div>
+      <div class="note">Privasi: frame video hanya diproses di perangkat Anda dan tidak disimpan atau diunggah.</div>
+    </div>
+  </section>
+</main>
+
+<script src="js/dsp.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
