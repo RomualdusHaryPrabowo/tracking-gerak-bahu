@@ -1,6 +1,6 @@
 # Tugas 3 — Respiratory Tracking dari Gerak Bahu
 
-Mata kuliah STM IF25-40305. Ini aplikasi webcam live yang melacak gerak naik-turun bahu, mengubahnya jadi sinyal napas, lalu menghitung **napas per menit (BPM)**. Ada dua metode tracking yang aku bandingkan: **A** (optical flow klasik) dan **B** (MediaPipe Pose).
+Mata kuliah STM IF25-40305. Ini aplikasi webcam live yang melacak gerak naik-turun bahu, mengubahnya jadi sinyal napas, lalu menghitung **napas per menit (BPM)**. Ada dua metode tracking yang dibandingkan: **A** (optical flow klasik) dan **B** (MediaPipe Pose).
 
 - **URL aplikasi:** https://romualdusharyprabowo.github.io/tracking-gerak-bahu/03_respiratory_tracking/
 - **Video demo:** https://drive.google.com/file/d/1wHWQjP1sFbhBjJpdLNFIJWZCciz5oOrN/view?usp=sharing
@@ -16,14 +16,14 @@ Mata kuliah STM IF25-40305. Ini aplikasi webcam live yang melacak gerak naik-tur
 Jalankan lokal: `python -m http.server` di folder ini, lalu buka `http://localhost:8000` (kamera butuh `localhost` atau HTTPS).
 
 ## Rancangan Pipeline
-Tujuan pipeline ini adalah mengubah gerak naik-turun bahu jadi laju napas. Satu napas itu satu gelombang di posisi vertikal bahu y(t). Masalahnya sinyal ini kecil dan campur aduk dengan gerakan badan, tremor, dan noise kamera. Jadi aku bagi jadi empat tahap: melacak bahu, membentuk sinyal, membersihkan sinyal, lalu menghitung laju napas.
+Tujuan pipeline ini adalah mengubah gerak naik-turun bahu jadi laju napas. Satu napas itu satu gelombang di posisi vertikal bahu y(t). Masalahnya sinyal ini kecil dan campur aduk dengan gerakan badan, tremor, dan noise kamera. Jadi pipeline dibagi menjadi empat tahap: melacak bahu, membentuk sinyal, membersihkan sinyal, lalu menghitung laju napas.
 
-**1. Melacak bahu.** Aku pilih bahu, bukan dada, karena bahu kelihatan jelas di webcam laptop, kontras dengan latar, dan naik waktu tarik napas. Ada dua cara yang aku bandingkan:
-- **Metode A (klasik):** frame dikecilkan ke lebar 320 px dan diubah ke grayscale biar cepat. Lalu aku pakai CLAHE untuk menaikkan kontras tekstur baju dan blur 5×5 untuk meredam noise kamera, supaya titik fitur lebih stabil. Di dalam ROI bahu aku ambil maksimal 80 titik fitur (Shi-Tomasi) dan melacaknya dengan optical flow Lucas-Kanade. ROI diisi otomatis dari kotak wajah (digeser ke bawah dagu), dan bisa dikoreksi manual dengan drag mouse.
-- **Metode B (pose):** MediaPipe Pose Landmarker memberi titik bahu kiri (11) dan kanan (12). Aku ambil rata-rata posisi vertikal keduanya.
+**1. Melacak bahu.** Titik yang dilacak adalah bahu, bukan dada, karena bahu kelihatan jelas di webcam laptop, kontras dengan latar, dan naik waktu tarik napas. Ada dua cara yang dibandingkan:
+- **Metode A (klasik):** frame dikecilkan ke lebar 320 px dan diubah ke grayscale biar cepat. Lalu dipakai CLAHE untuk menaikkan kontras tekstur baju dan dan blur 5×5 untuk meredam noise kamera, supaya titik fitur lebih stabil. Di dalam ROI bahu diambil maksimal 80 titik fitur (Shi-Tomasi) yang dilacak dengan optical flow Lucas-Kanade. ROI diisi otomatis dari kotak wajah (digeser ke bawah dagu), dan bisa dikoreksi manual dengan drag mouse.
+- **Metode B (pose):** MediaPipe Pose Landmarker memberi titik bahu kiri (11) dan kanan (12). Posisi vertikal keduanya dirata-rata.
 
 **2. Membentuk sinyal y(t).**
-- Di Metode A, gerak vertikal tiap titik dihitung antar-frame. Titik yang geraknya jauh menyimpang dari kebanyakan titik (lebih dari 3 kali MAD dari median) dibuang, lalu aku ambil **median**-nya, karena satu titik yang salah lacak tidak boleh merusak sinyal. Gerak antar-frame itu lalu dijumlahkan (diakumulasi) jadi posisi.
+- Di Metode A, gerak vertikal tiap titik dihitung antar-frame. Titik yang geraknya jauh menyimpang dari kebanyakan titik (lebih dari 3 kali MAD dari median) dibuang, lalu diambil **median**-nya, karena satu titik yang salah lacak tidak boleh merusak sinyal. Gerak antar-frame itu lalu dijumlahkan (diakumulasi) jadi posisi.
 - Di Metode B, posisi bahu dibagi **jarak bahu kiri-kanan**.
 - Keduanya dinormalisasi (lebar ROI di A, lebar bahu di B) supaya amplitudo tidak berubah waktu orang maju atau mundur dari kamera. Tandanya dibalik supaya bahu naik = sinyal naik.
 
@@ -32,9 +32,9 @@ Tujuan pipeline ini adalah mengubah gerak naik-turun bahu jadi laju napas. Satu 
 2. **Band-pass Butterworth orde 2, 0.1–0.7 Hz**, dijalankan maju-mundur (filtfilt) supaya puncak tidak bergeser. Napas manusia sekitar 6–42 kali per menit, jadi yang di luar pita ini (tremor, getaran kamera, noise) dibuang.
 3. **Moving average 0.5 detik**, untuk menghaluskan sisa riak supaya satu napas tidak kebaca jadi dua puncak.
 
-**4. Menghitung laju napas.** Aku cari puncak sinyal dengan jarak minimum 1.43 detik (kebalikan dari 0.7 Hz) dan tinggi minimal 0.25 kali simpangan baku sinyal, supaya riak kecil tidak ikut terhitung. Laju napas = 60 dibagi **median** jarak antar puncak. Aku pakai median, bukan rata-rata, supaya satu puncak yang terlewat atau kelebihan tidak bikin angkanya melompat. Analisis memakai jendela 30 detik terakhir, dan angka baru ditampilkan setelah data minimal 15 detik.
+**4. Menghitung laju napas.** Puncak sinyal dicari dengan jarak minimum 1.43 detik (kebalikan dari 0.7 Hz) dan tinggi minimal 0.25 kali simpangan baku sinyal, supaya riak kecil tidak ikut terhitung. Laju napas = 60 dibagi **median** jarak antar puncak. Dipakai median, bukan rata-rata, supaya satu puncak yang terlewat atau kelebihan tidak bikin angkanya melompat. Analisis memakai jendela 30 detik terakhir, dan angka baru ditampilkan setelah data minimal 15 detik.
 
-Aku pilih peak counting karena gampang dijelaskan: satu puncak sama dengan satu napas. Kelemahannya sensitif terhadap noise, makanya preprocessing penting.
+Peak counting dipilih karena mudah dijelaskan: satu puncak sama dengan satu napas. Kelemahannya sensitif terhadap noise, makanya preprocessing penting.
 
 Diagramnya:
 
@@ -68,7 +68,7 @@ Resample ke 10 Hz (interpolasi linear)  →  detrend linier
 **Parameter utama:** resample 10 Hz · jendela 30 s · minimal 15 s data sebelum BPM tampil · band-pass 0.1–0.7 Hz (orde 2, dua arah) · smoothing 0.5 s · jarak puncak minimum 1.43 s · ambang puncak 0.25·σ · Metode A: frame 320 px, maks 80 titik, jendela LK 21×21, 2 level piramida, re-seed titik tiap 6 s.
 
 ## Sebelum vs sesudah preprocessing
-Aku uji dulu dengan data sintetis (`tests/dsp.test.js`: napas + drift + tremor 1.2 Hz + noise + timestamp tidak seragam):
+Pipeline diuji dulu dengan data sintetis (`tests/dsp.test.js`: napas + drift + tremor 1.2 Hz + noise + timestamp tidak seragam):
 
 | BPM sebenarnya | Tanpa preprocessing | Dengan preprocessing |
 |---|---|---|
@@ -79,7 +79,7 @@ Aku uji dulu dengan data sintetis (`tests/dsp.test.js`: napas + drift + tremor 1
 | 25 | 24.5 | 25.0 |
 | 30 | 33.3 | 30.0 |
 
-Aku juga mengujinya di Chrome dengan video webcam sintetis (tekstur bergeser sinusoidal 15 napas/menit), dan Metode A membaca **15.0 BPM**.
+Pipeline juga diuji di Chrome dengan video webcam sintetis (tekstur bergeser sinusoidal 15 napas/menit), dan Metode A membaca **15.0 BPM**.
 
 Grafik dari webcam asli (hijau = sinyal yang dipakai untuk menghitung, titik kuning = napas terdeteksi):
 
@@ -94,7 +94,7 @@ Grafik dari webcam asli (hijau = sinyal yang dipakai untuk menghitung, titik kun
 Pada Metode B tanpa preprocessing, sinyal bergerigi (jitter landmark) dan muncul puncak ganda yang berdekatan (dua titik kuning di awal grafik). Pada Metode A dengan preprocessing, gelombang halus dan satu puncak per napas.
 
 ## Self-test
-Aku menghitung napas manual selama 60 detik, dilakukan bersamaan dengan fitur **Tes 60 detik** di aplikasi (beep awal dan akhir). BPM aplikasi diambil dari median interval puncak pada data 60 detik itu.
+Napas dihitung manual sendiri selama 60 detik, dilakukan bersamaan dengan fitur **Tes 60 detik** di aplikasi (beep awal dan akhir). BPM aplikasi diambil dari median interval puncak pada data 60 detik itu.
 
 | # | Metode | Preprocessing | Hitung manual (napas/60 s) | BPM aplikasi | Error |
 |---|---|---|---|---|---|
@@ -110,10 +110,10 @@ Aku menghitung napas manual selama 60 detik, dilakukan bersamaan dengan fitur **
 Ringkasan (preprocessing ON): rata-rata error Metode A = **3.7** napas/menit (3 tes); Metode B = **2.4** (4 tes), median **0.2**. Tanpa tes #6, rata-rata error Metode B = 0.2.
 
 ## Kesimpulan
-- **Metode terbaik: B (MediaPipe Pose)** pada pengujian ini. Tiga dari empat tes berada dalam 0.2 napas/menit dari hitungan manual, dan akurasinya tidak turun saat napas lebih cepat (16 napas: 15.8). Penyebabnya, menurut dugaan saya: landmark bahu langsung memberi posisi bahu, dan dinormalisasi lebar bahu.
-- **Metode A akurat pada napas lambat** (10 → 10.3), tetapi **mengecil terlalu rendah saat napas makin cepat** (16 → 11.9, 23 → 16.2). Dugaan saya: gerakan bahu pada napas cepat lebih kecil/dangkal sehingga optical flow dan filter menghasilkan puncak yang terlewat. Ini belum saya verifikasi lebih jauh.
-- **Metode B punya satu kegagalan besar** (tes #6: manual 11, aplikasi 20.0). Penyebab pastinya belum saya selidiki. Kemungkinan jitter landmark atau gerakan badan yang terhitung sebagai napas. Jadi B lebih akurat rata-rata tetapi tidak sepenuhnya stabil.
-- **Efek preprocessing:** pada sintetis sangat jelas (tabel di atas: tanpa preprocessing error sampai 28 napas/menit, dengan preprocessing hampir 0). Pada webcam asli, satu tes OFF (Metode B) hanya selisih kecil (error 1.0 vs 0.2 pada tes ON dengan kecepatan hampir sama), jadi bukti dari data asli **lemah**. Bukti visualnya terlihat di grafik: tanpa preprocessing sinyal B bergerigi dengan puncak ganda, dengan preprocessing sinyal A halus. Saya belum menguji OFF untuk Metode A di banyak kecepatan.
+- **Metode terbaik: B (MediaPipe Pose)** pada pengujian ini. Tiga dari empat tes berada dalam 0.2 napas/menit dari hitungan manual, dan akurasinya tidak turun saat napas lebih cepat (16 napas: 15.8). Dugaan penyebabnya: landmark bahu langsung memberi posisi bahu, dan dinormalisasi lebar bahu.
+- **Metode A akurat pada napas lambat** (10 → 10.3), tetapi **mengecil terlalu rendah saat napas makin cepat** (16 → 11.9, 23 → 16.2). Dugaannya, gerakan bahu pada napas cepat lebih kecil/dangkal sehingga optical flow dan filter menghasilkan puncak yang terlewat. Hal ini belum diverifikasi lebih jauh.
+- **Metode B punya satu kegagalan besar** (tes #6: manual 11, aplikasi 20.0). Penyebab pastinya belum diselidiki. Kemungkinan jitter landmark atau gerakan badan yang terhitung sebagai napas. Jadi B lebih akurat rata-rata tetapi tidak sepenuhnya stabil.
+- **Efek preprocessing:** pada sintetis sangat jelas (tabel di atas: tanpa preprocessing error sampai 28 napas/menit, dengan preprocessing hampir 0). Pada webcam asli, satu tes OFF (Metode B) hanya selisih kecil (error 1.0 vs 0.2 pada tes ON dengan kecepatan hampir sama), jadi bukti dari data asli **lemah**. Bukti visualnya terlihat di grafik: tanpa preprocessing sinyal B bergerigi dengan puncak ganda, dengan preprocessing sinyal A halus. Preprocessing OFF belum diuji untuk Metode A di banyak kecepatan.
 - Pengujian hanya dilakukan satu orang, satu sesi, satu kamera, sehingga kesimpulan bersifat indikatif.
 
 ## Keterbatasan
@@ -130,4 +130,4 @@ Semua pemrosesan berjalan di browser pengguna. Video tidak disimpan maupun dikir
 OpenCV.js 4.10 (`calcOpticalFlowPyrLK`, `goodFeaturesToTrack`, CLAHE), MediaPipe Tasks Vision 0.10.14 (Pose Landmarker lite, Face Detector hanya untuk menaruh ROI awal), JavaScript murni, GitHub Pages.
 
 ## Bagian yang dibantu AI
-Kode (antarmuka, akses kamera, grafik, integrasi OpenCV.js dan MediaPipe, implementasi filter, serta tes) ditulis dengan bantuan Claude (Anthropic). Draf penjelasan pipeline di atas juga dibantu AI. Pilihan desainnya aku putuskan sendiri lewat diskusi dengan AI: Lucas-Kanade untuk Metode A, ROI otomatis dari wajah plus koreksi manual, peak counting untuk menghitung BPM, dan deploy di GitHub Pages. Pengujian di webcam dan hitungan napas manual aku kerjakan sendiri.
+Kode (antarmuka, akses kamera, grafik, integrasi OpenCV.js dan MediaPipe, implementasi filter, serta tes) ditulis dengan bantuan Claude (Anthropic). Draf penjelasan pipeline di atas juga dibantu AI. Pilihan desainnya diputuskan sendiri oleh penulis lewat diskusi dengan AI: Lucas-Kanade untuk Metode A, ROI otomatis dari wajah plus koreksi manual, peak counting untuk menghitung BPM, dan deploy di GitHub Pages. Pengujian di webcam dan penghitungan napas manual dilakukan sendiri oleh penulis.
