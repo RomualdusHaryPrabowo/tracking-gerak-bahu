@@ -338,7 +338,7 @@ function beep(f) {
     o.frequency.value = f; o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch {}
 }
 $('btnTest').onclick = () => {
-  if (!S.running) { setStatus('Mulai kamera dulu.'); return; }
+  if (!S.running) { $('testBox').innerHTML = '<span style="color:#fbbf24">Klik "Mulai Kamera" dulu (dan izinkan kamera), baru tekan tombol ini.</span>'; return; }
   resetSeries(); T.on = true; T.start = performance.now(); T.res = null;
   $('testBox').innerHTML = 'Tes dimulai. Hitung napasmu sekarang…'; beep(880);
 };
