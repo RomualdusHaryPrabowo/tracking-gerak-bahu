@@ -9,7 +9,7 @@ const OPENCV_URL = 'https://docs.opencv.org/4.10.0/opencv.js';
 
 const WINDOW_SEC = 30;     // lebar grafik & jendela analisis
 const MIN_SEC = 15;        // data minimum sebelum BPM ditampilkan
-const BUF_SEC = 40;        // buffer sampel
+const BUF_SEC = 65;        // buffer sampel
 const PROC_W = 320;        // lebar frame untuk optical flow (kecil = cepat)
 const MIN_FRAME_MS = 60;   // batasi ~15 fps proses
 
@@ -19,6 +19,7 @@ const graph = $('graph'), gctx = graph.getContext('2d');
 const video = document.createElement('video');
 video.playsInline = true; video.muted = true;
 
+const T = { on: false, start: 0, res: null, rows: [] };
 const S = {
   method: 'A', running: false, ts: [], ys: [], t0: 0,
   pose: null, face: null, cvReady: false,
@@ -98,7 +99,7 @@ $('btnAuto').onclick = () => autoRoi(true);
 $('optClahe').onchange = resetSignal;
 
 function resetSignal() {
-  S.ts = []; S.ys = []; S.accY = 0; S.lastAnalysis = null; S.lastBpmAt = 0;
+  S.ts = []; S.ys = []; S.accY = 0; S.lastAnalysis = null; S.lastBpmAt = 0; T.on = false;
   freeA(); $('bpm').textContent = '--'; $('bpmRaw').textContent = '--'; $('nPk').textContent = '--';
   $('btnCsv').disabled = $('btnPng').disabled = true;
   setStatus(S.running ? 'Mengumpulkan data…' : 'Tekan “Mulai Kamera”.');
@@ -323,12 +324,50 @@ function loop() {
       } else stepB(t);
     } catch (e) { console.error(e); }
     if (now - S.lastBpmAt > 1000) { S.lastBpmAt = now; analyzeNow(); }
+    tickTest(now);
     S.frames++;
     if (now - S.fpsT > 1000) { $('fps').textContent = (S.frames * 1000 / (now - S.fpsT)).toFixed(0); S.frames = 0; S.fpsT = now; }
   }
   drawOverlay(); drawGraph();
   requestAnimationFrame(loop);
 }
+
+/* ---------------- mode tes 60 detik (untuk self-test) ---------------- */
+function beep(f) {
+  try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator();
+    o.frequency.value = f; o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.25); } catch {}
+}
+$('btnTest').onclick = () => {
+  if (!S.running) { setStatus('Mulai kamera dulu.'); return; }
+  resetSeries(); T.on = true; T.start = performance.now(); T.res = null;
+  $('testBox').innerHTML = 'Tes dimulai. Hitung napasmu sekarang…'; beep(880);
+};
+function tickTest(now) {
+  if (!T.on) return;
+  const el = (now - T.start) / 1000;
+  if (el < 60) { $('testBox').innerHTML = `<b>Hitung napasmu sekarang!</b> Sisa ${Math.ceil(60 - el)} detik (Metode ${S.method})`; return; }
+  T.on = false; beep(440);
+  const a = DSP.analyze(S.ts, S.ys, { preprocess: $('optPre').checked });
+  const span = S.ts.length ? S.ts[S.ts.length - 1] - S.ts[0] : 0;
+  T.res = { method: S.method, pre: $('optPre').checked, n: a.peaks ? a.peaks.length : 0, bpm: a.bpm, span };
+  const warn = span < 50 ? ' <span style="color:#fbbf24">(data kurang dari 50 detik, tracking sempat putus. Ulangi tes.)</span>' : '';
+  $('testBox').innerHTML = `<b>Selesai.</b> Napas terdeteksi app: <b>${T.res.n}</b> kali, BPM app: <b>${a.bpm ? a.bpm.toFixed(1) : 'tidak terdeteksi'}</b>${warn}<br>` +
+    `Hitungan manualmu (napas dalam 60 detik): <input id="manualIn" type="number" min="0" step="0.5" style="width:70px"> <button id="btnSaveRow" class="sec">Simpan ke tabel</button>`;
+  $('btnSaveRow').onclick = () => {
+    const m = parseFloat($('manualIn').value); if (isNaN(m) || !T.res.bpm) return;
+    T.rows.push({ ...T.res, manual: m, err: Math.abs(T.res.bpm - m) }); renderRows(); $('testBox').textContent = 'Tersimpan. Ganti kecepatan napas/metode lalu tes lagi.';
+  };
+}
+function renderRows() {
+  $('rows').innerHTML = '<tr><th>#</th><th>Metode</th><th>Preproc.</th><th>Manual</th><th>BPM app</th><th>Error</th></tr>' +
+    T.rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.method}</td><td>${r.pre ? 'ON' : 'OFF'}</td><td>${r.manual}</td><td>${r.bpm.toFixed(1)}</td><td>${r.err.toFixed(1)}</td></tr>`).join('');
+  $('btnCopy').disabled = !T.rows.length;
+}
+$('btnCopy').onclick = () => {
+  const md = '| # | Metode | Preprocessing | Hitung manual | BPM aplikasi | Error |\n|---|---|---|---|---|---|\n' +
+    T.rows.map((r, i) => `| ${i + 1} | ${r.method} | ${r.pre ? 'ON' : 'OFF'} | ${r.manual} | ${r.bpm.toFixed(1)} | ${r.err.toFixed(1)} |`).join('\n');
+  navigator.clipboard.writeText(md).then(() => $('btnCopy').textContent = 'Tersalin!', () => prompt('Salin manual:', md));
+};
 
 /* ---------------- ekspor untuk README ---------------- */
 $('btnCsv').onclick = () => {
