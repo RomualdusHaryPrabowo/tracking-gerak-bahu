@@ -1,5 +1,6 @@
-import { PoseLandmarker, FaceDetector, FilesetResolver }
-  from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+// Skrip klasik (bukan type=module) supaya bisa dibuka lewat file:// maupun https://.
+// MediaPipe dimuat dengan import() dinamis, yang diizinkan dari skrip klasik.
+let PoseLandmarker, FaceDetector, FilesetResolver;
 
 const WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
 const POSE_MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
@@ -55,6 +56,7 @@ loadOpenCV().then(() => { S.cvReady = true; state.cv = 'siap'; refreshLoad(); })
 
 (async () => {
   try {
+    ({ PoseLandmarker, FaceDetector, FilesetResolver } = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'));
     const fs = await FilesetResolver.forVisionTasks(WASM);
     const mk = (delegate) => PoseLandmarker.createFromOptions(fs, {
       baseOptions: { modelAssetPath: POSE_MODEL, delegate }, runningMode: 'VIDEO', numPoses: 1,
